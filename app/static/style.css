@@ -14,13 +14,14 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 "Aven
 main { max-width: 44rem; margin: 0 auto; padding: clamp(1.5rem, 6vw, 4.5rem) 1.25rem 2rem; }
 .brand { margin: 0 0 2.5rem; font-weight: 700; }
 h1 { margin: 0 0 2rem; font-size: clamp(2.2rem, 8vw, 4rem); line-height: 1.05; letter-spacing: -.03em; font-weight: 700; }
-form > label { display: block; margin-bottom: .4rem; font-weight: 600; }
+form label[for] { display: block; margin-bottom: .4rem; font-weight: 600; }
 .field { display: flex; background: var(--panel); border: 2px solid var(--ink); border-radius: 12px; }
 .field:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
-input[type=text] { flex: 1; min-width: 0; padding: 1rem; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 1.1rem; }
+.field input { flex: 1; min-width: 0; padding: 1rem; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 1.1rem; }
 input::placeholder { color: var(--soft); opacity: 1; }
 button, .primary { font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 9px; }
 #paste { background: none; color: inherit; padding: 0 1.1rem; text-decoration: underline; text-underline-offset: 3px; }
+#locked { margin-top: 1.1rem; }
 .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; margin-top: 1.1rem; }
 fieldset { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; border: 0; }
 legend { padding: 0 0 .3rem; font-weight: 600; }
@@ -41,7 +42,8 @@ h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; d
 #meta, .note { margin: .25rem 0 0; color: var(--soft); }
 #status { margin: 1rem 0 .4rem; }
 progress { width: 100%; height: .6rem; accent-color: var(--accent); }
-audio { display: block; width: 100%; margin: 1rem 0; }
+audio, video { display: block; width: 100%; margin: 1rem 0; }
+video { max-height: 70vh; background: #000; border-radius: 9px; }
 .note { margin-top: .7rem; font-size: .9rem; }
 footer { margin-top: 3rem; color: var(--soft); font-size: .9rem; }
 @media (max-width: 34rem) {

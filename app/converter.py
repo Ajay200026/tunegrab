@@ -1,4 +1,4 @@
-"""Download the audio of one video with yt-dlp and convert it to MP3 with ffmpeg."""
+"""Download one video with yt-dlp and turn it into an MP3 or MP4 with ffmpeg."""
 import base64
 import logging
 import os
@@ -25,7 +25,7 @@ FRIENDLY_ERRORS = [
      "This post needs a login to view. Only public videos can be converted."),
     (("unable to obtain file audio codec", "requested format is not available", "no video in this post",
       "no video formats"),
-     "No audio was found in this post."),
+     "No audio was found in this post. You can still save it as a video."),
     (("unavailable", "removed", "404", "not exist"), "This video is unavailable or was removed."),
 ]
 
@@ -42,11 +42,15 @@ def friendly(error: Exception) -> str:
     return "Couldn't convert this video. Try again, or try another link."
 
 
-def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None],
+def convert(url: str, kind: str, quality: int, folder: Path, update: Callable[..., None],
             cancelled: Callable[[], bool] = lambda: False) -> Path:
-    """Convert `url` into `folder`, reporting through `update(**fields)`."""
+    """Save `url` in `folder` as "mp3" or "mp4", reporting through `update(**fields)`.
+
+    `quality` is kbps for MP3 and the largest resolution (such as 720) for MP4.
+    """
     deadline = time.monotonic() + JOB_TIMEOUT
     rejected: list[str] = []
+    sizes: dict[str, int] = {}  # bytes per downloaded file: MP4s often come as picture + sound
 
     def inspect(info, *, incomplete=False):
         """Called by yt-dlp once details are known, before the download starts."""
@@ -68,27 +72,31 @@ def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None],
         if time.monotonic() > deadline:
             rejected.append("This took too long. Try a shorter video.")
             raise yt_dlp.utils.DownloadCancelled("deadline")
+        sizes[event["filename"]] = max(event.get("total_bytes") or 0, event.get("downloaded_bytes") or 0)
+        if sum(sizes.values()) > MAX_DOWNLOAD_MB * 1024 * 1024:
+            hint = "Choose a lower quality or MP3." if kind == "mp4" else "Try a shorter video."
+            rejected.append(f"This file is over the {MAX_DOWNLOAD_MB} MB limit. {hint}")
+            raise yt_dlp.utils.DownloadCancelled("too big")
         total = event.get("total_bytes") or event.get("total_bytes_estimate")
         if event["status"] == "downloading" and total:
-            update(status="downloading", progress=min(99, int(event["downloaded_bytes"] * 100 / total)))
+            sound = event.get("info_dict", {}).get("vcodec") == "none"
+            update(status="downloading", part="sound" if sound else "video", progress=min(99, int(event["downloaded_bytes"] * 100 / total)))
 
     def on_postprocess(event):
-        if event["status"] == "started" and event["postprocessor"] == "ExtractAudio":
+        if event["status"] == "started" and event["postprocessor"] in {"ExtractAudio", "Merger", "VideoRemuxer"}:
             update(status="converting", progress=100)
         elif event["status"] == "finished" and event["postprocessor"] == "ThumbnailsConvertor":
-            cover = folder / "audio.jpg"
+            cover = folder / "media.jpg"
             if cover.exists():
                 update(cover="data:image/jpeg;base64," + base64.b64encode(cover.read_bytes()).decode())
 
     options = {
-        "format": "bestaudio/best",
-        "outtmpl": str(folder / "audio.%(ext)s"),
+        "outtmpl": str(folder / "media.%(ext)s"),
         "noplaylist": True,
         "playlist_items": "1",  # Instagram carousels: use the first video
         "match_filter": inspect,
         "progress_hooks": [on_download],
         "postprocessor_hooks": [on_postprocess],
-        "max_filesize": MAX_DOWNLOAD_MB * 1024 * 1024,
         "socket_timeout": 20,
         "retries": 3,
         "quiet": True,
@@ -98,20 +106,29 @@ def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None],
         "cachedir": str(folder / "cache"),
         "js_runtimes": {"deno": {}, "node": {}},  # YouTube needs a JavaScript runtime
         "writethumbnail": True,
-        "postprocessors": [
-            {"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"},
-            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": str(bitrate)},
+    }
+    cover = {"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"}
+    if kind == "mp3":
+        options["format"] = "bestaudio/best"
+        options["postprocessors"] = [
+            cover,
+            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": str(quality)},
             {"key": "FFmpegMetadata"},
             {"key": "EmbedThumbnail", "already_have_thumbnail": True},
-        ],
-    }
+        ]
+    else:
+        options["format"] = "bv*+ba/b/bv*"  # the last choice covers silent videos
+        # H.264 + AAC plays on every phone. "res" is the shorter side, so vertical videos work too.
+        options["format_sort"] = ["vcodec:h264", f"res:{quality}", "acodec:aac"]
+        options["merge_output_format"] = "mp4"
+        options["postprocessors"] = [cover, {"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}]
     if COOKIES_FILE:
         # yt-dlp rewrites its cookie file, so give each job a copy.
         options["cookiefile"] = shutil.copy(COOKIES_FILE, folder / "cookies.txt")
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            ydl.extract_info(url)
+            info = ydl.extract_info(url)
     except (yt_dlp.utils.YoutubeDLError, OSError) as error:
         log.warning("conversion of %s failed: %s", url, error)
         raise ConversionError(rejected[0] if rejected else friendly(error)) from error
@@ -120,7 +137,12 @@ def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None],
 
     if rejected:
         raise ConversionError(rejected[0])
-    result = folder / "audio.mp3"
+    result = folder / f"media.{kind}"
     if not result.exists():
-        raise ConversionError(f"No audio could be downloaded, or the file is over {MAX_DOWNLOAD_MB} MB.")
+        raise ConversionError("Nothing could be downloaded from this link.")
+    if kind == "mp4":
+        entry = next(iter(info.get("entries") or []), info)
+        sides = [entry.get("width"), entry.get("height")]
+        if all(sides):
+            update(resolution=min(sides))
     return result

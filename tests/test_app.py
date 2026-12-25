@@ -67,10 +67,10 @@ def reset():
     main.recent.clear()
 
 
-def run(client, monkeypatch, url, bitrate=192):
-    """Returns (merged updates, mp3 bytes)."""
+def run(client, monkeypatch, url, quality=192, format="mp3"):
+    """Returns (merged updates, file bytes)."""
     monkeypatch.setattr(main, "parse_link", lambda _: Link("youtube", url, url))
-    rest = client.post("/api/convert", json={"url": url, "bitrate": bitrate}).content
+    rest = client.post("/api/convert", json={"url": url, "quality": quality, "format": format}).content
     job = {}
     while job.get("status") not in {"done", "error"}:
         line, _, rest = rest.partition(b"\n")
@@ -92,13 +92,13 @@ def test_convert(client, media, monkeypatch, tmp_path):
 
 
 def test_silent_and_missing_videos(client, media, monkeypatch):
-    assert run(client, monkeypatch, f"{media}/silent.mp4")[0]["error"] == "No audio was found in this post."
+    assert run(client, monkeypatch, f"{media}/silent.mp4")[0]["error"] .startswith("No audio was found")
     assert "unavailable" in run(client, monkeypatch, f"{media}/nope.mp4")[0]["error"]
 
 
 def test_stops_when_visitor_leaves(media, tmp_path):
     with pytest.raises(converter.ConversionError):
-        converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **_: None, lambda: True)
+        converter.convert(f"{media}/song.mp4", "mp3", 192, tmp_path, lambda **_: None, lambda: True)
     assert not (tmp_path / "audio.mp3").exists()
 
 
@@ -107,7 +107,7 @@ def test_too_long(media, monkeypatch, tmp_path):
     monkeypatch.setattr(GenericIE, "_real_extract", lambda self, url: {
         "id": "x", "title": "Long", "duration": 99999, "url": url, "ext": "mp4"})
     with pytest.raises(converter.ConversionError, match="30-minute"):
-        converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **_: None)
+        converter.convert(f"{media}/song.mp4", "mp3", 192, tmp_path, lambda **_: None)
     assert not list(tmp_path.glob("audio.*"))
 
 
@@ -121,7 +121,7 @@ def test_thumbnail_is_saved_and_embedded(media, monkeypatch, tmp_path):
     monkeypatch.setattr(converter.yt_dlp, "YoutubeDL",
                         functools.partial(_with_file_urls, converter.yt_dlp.YoutubeDL))
     seen = {}
-    mp3 = converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **f: seen.update(f))
+    mp3 = converter.convert(f"{media}/song.mp4", "mp3", 192, tmp_path, lambda **f: seen.update(f))
     assert seen["cover"].startswith("data:image/jpeg;base64,/9j/")
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format_tags=title,artist",
                           "-of", "default", str(mp3)], capture_output=True, text=True).stdout
@@ -134,6 +134,61 @@ def _with_file_urls(cls, options):
 
 def test_rejects_bad_input_and_limits_rate(client, monkeypatch):
     assert client.post("/api/convert", json={"url": "http://127.0.0.1/"}).status_code == 400
-    assert client.post("/api/convert", json={"url": YT, "bitrate": 999}).status_code == 422
+    assert client.post("/api/convert", json={"url": YT, "quality": 999}).status_code == 422
     monkeypatch.setattr(main, "RATE_LIMIT", 0)
     assert client.post("/api/convert", json={"url": YT}).status_code == 429
+
+
+def streams(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True).stdout
+    return sorted(out.split())
+
+
+@pytest.fixture(scope="session")
+def separate(media, tmp_path_factory):
+    """A site that offers picture and sound separately, in vertical sizes, like YouTube Shorts."""
+    folder = tmp_path_factory.mktemp("separate")
+    formats = []
+    for short, long, codec, ext in [(360, 640, "libx264", "mp4"), (720, 1280, "libx264", "mp4"),
+                                    (1080, 1920, "libx264", "mp4"), (720, 1280, "libvpx-vp9", "webm")]:
+        path = folder / f"{short}.{ext}"
+        subprocess.run(["ffmpeg", "-f", "lavfi", "-i", f"testsrc=size={short}x{long}:rate=5:duration=2", "-c:v", codec,
+                        "-pix_fmt", "yuv420p", str(path)], check=True, capture_output=True)
+        formats.append({"format_id": path.name, "url": path.as_uri(), "ext": ext, "width": short, "height": long,
+                        "vcodec": "vp9" if ext == "webm" else "avc1.64001f", "acodec": "none"})
+    subprocess.run(["ffmpeg", "-f", "lavfi", "-i", "sine=duration=2", str(folder / "s.m4a")], check=True, capture_output=True)
+    formats.append({"format_id": "s", "url": (folder / "s.m4a").as_uri(), "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2"})
+    return formats
+
+
+@pytest.mark.parametrize("quality,size", [(360, "h264,360,640"), (720, "h264,720,1280"), (1080, "h264,1080,1920")])
+def test_mp4_merges_picture_and_sound(separate, media, monkeypatch, tmp_path, quality, size):
+    from yt_dlp.extractor.generic import GenericIE
+    monkeypatch.setattr(GenericIE, "_real_extract", lambda self, url: {"id": "x", "title": "T", "formats": separate})
+    monkeypatch.setattr(converter.yt_dlp, "YoutubeDL", functools.partial(_with_file_urls, converter.yt_dlp.YoutubeDL))
+    seen = {}
+    mp4 = converter.convert(f"{media}/song.mp4", "mp4", quality, tmp_path, lambda **f: seen.update(f))
+    assert streams(mp4) == ["aac", size] and seen["resolution"] == quality
+
+
+def test_mp4_of_ready_made_and_silent_videos(client, media, monkeypatch, tmp_path):
+    for name, expected in [("song", 2), ("silent", 1)]:
+        job, data = run(client, monkeypatch, f"{media}/{name}.mp4", 720, "mp4")
+        assert job["status"] == "done" and job["filename"] == f"{name}.mp4", job
+        (tmp_path / "out.mp4").write_bytes(data)
+        assert len(streams(tmp_path / "out.mp4")) == expected
+
+
+def test_size_limit(client, media, monkeypatch):
+    monkeypatch.setattr(converter, "MAX_DOWNLOAD_MB", 0)
+    assert "Choose a lower quality" in run(client, monkeypatch, f"{media}/song.mp4", 720, "mp4")[0]["error"]
+
+
+def test_password(client, monkeypatch):
+    monkeypatch.setattr(main, "SITE_PASSWORD", "sésame")
+    ask = lambda **extra: client.post("/api/convert", json={"url": "http://bad/", **extra}).status_code
+    assert ask() == 401 and ask(password="nope") == 401
+    assert ask(password="sésame") == 400  # accepted, then the bad link is refused
+    monkeypatch.setattr(main, "RATE_LIMIT", 1)
+    assert ask(password="nope") == 429

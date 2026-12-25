@@ -1,13 +1,13 @@
 # TuneGrab
 
-Paste a public YouTube or Instagram video link, listen to the audio, and download it as an MP3.
+Paste a public YouTube or Instagram video link, preview it, and download it as MP3 audio or MP4 video.
 
 ## How it works
 
 1. The browser sends the link to `POST /api/convert`.
 2. `app/links.py` accepts only YouTube and Instagram video links and rebuilds a clean URL from the video ID.
-3. `app/converter.py` runs **yt-dlp** to download the audio stream, then **ffmpeg** to convert it to MP3 and add the title, artist and cover.
-4. The response streams progress as one JSON object per line. After the `done` line come the MP3 bytes. The browser plays and saves the file from memory.
+3. `app/converter.py` runs **yt-dlp** to download, then **ffmpeg** to make an MP3 (with title, artist and cover) or an MP4 (H.264 up to 1080p where the site offers it).
+4. The response streams progress as one JSON object per line. After the `done` line come the file bytes. The browser plays and saves the file from memory.
 5. The server deletes its temporary files as soon as the response ends. It keeps no state, so any number of instances can run.
 
 ## Run on your computer
@@ -44,6 +44,7 @@ Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pyt
 | `WORKERS` | 2 | Conversions at once per instance |
 | `MAX_WAITING` | 20 | Queue length per instance |
 | `RATE_LIMIT_PER_HOUR` | 30 | Conversions per visitor |
+| `SITE_PASSWORD` | none | If set, visitors must enter this password |
 | `COOKIES_FILE` | none | Optional cookies.txt of an account you own. Don't use it on a public site: visitors could convert anything that account can see, and the account may be banned. |
 
 ## Legal

@@ -3,13 +3,19 @@ const LABELS = {
   queued: "Waiting for a free slot…",
   fetching: "Finding the video…",
   downloading: "Downloading audio",
-  converting: "Converting to MP3…",
-  receiving: "Getting your MP3 ready",
+  converting: "Preparing your file…",
+  receiving: "Sending it to your browser",
 };
 class Friendly extends Error {} // safe to show as is
+class Locked extends Friendly {}
 let controller; // cancels the previous conversion
 let fileUrl;
 
+const picked = (name) => document.querySelector(`[name=${name}]:checked`).value;
+const saved = { // private browsing can block storage: then the password is asked for each visit
+  get() { try { return localStorage.getItem("password") || ""; } catch { return ""; } },
+  set(value) { try { localStorage.setItem("password", value); } catch { /* not remembered */ } },
+};
 const clock = (s) => {
   s = Math.round(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -17,8 +23,8 @@ const clock = (s) => {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 };
 
-/** Sends the link and yields progress updates, then the MP3 as a Blob.
- *  The response is one JSON object per line; after the "done" line come the raw MP3 bytes. */
+/** Sends the link and yields progress updates, then the file as a Blob.
+ *  The response is one JSON object per line; after the "done" line come the raw file bytes. */
 async function* request(body, signal) {
   const response = await fetch("/api/convert", {
     method: "POST",
@@ -28,7 +34,7 @@ async function* request(body, signal) {
   });
   if (!response.ok) {
     const { detail } = await response.json().catch(() => ({}));
-    throw new Friendly(typeof detail === "string" ? detail : "Couldn't convert this link. Try again.");
+    throw new (response.status === 401 ? Locked : Friendly)(typeof detail === "string" ? detail : "Couldn't convert this link. Try again.");
   }
 
   const reader = response.body.getReader();
@@ -58,7 +64,7 @@ async function* request(body, signal) {
         chunks.push(next.value);
         received += next.value.length;
       }
-      yield { ...update, blob: new Blob(chunks, { type: "audio/mpeg" }) };
+      yield { ...update, blob: new Blob(chunks, { type: body.format === "mp4" ? "video/mp4" : "audio/mpeg" }) };
       return;
     }
   }
@@ -71,23 +77,27 @@ function show(job) {
     job.author,
     job.duration && clock(job.duration),
     job.size && `${(job.size / 1048576).toFixed(1)} MB`,
-    job.blob && `${job.bitrate} kbps`,
+    job.blob && (job.format === "mp3" ? `${job.quality} kbps` : job.resolution && `${job.resolution}p`),
   ].filter(Boolean).join(" · ");
 
-  $("cover").hidden = !job.cover;
+  const video = job.format === "mp4";
+  $("cover").hidden = !job.cover || (video && !!job.blob); // the player shows the picture itself
   if (job.cover && $("cover").getAttribute("src") !== job.cover) $("cover").src = job.cover;
 
   $("working").hidden = !!job.blob;
   $("ready").hidden = !job.blob;
   if (job.blob) {
     fileUrl = URL.createObjectURL(job.blob);
-    $("player").src = fileUrl;
+    $("audio").hidden = video;
+    $("video").hidden = !video;
+    $(video ? "video" : "audio").src = fileUrl;
+    $("download").textContent = video ? "Download MP4" : "Download MP3";
     $("download").href = fileUrl;
     $("download").download = job.filename;
     return;
   }
   const measured = job.status === "downloading" || job.status === "receiving";
-  $("status").textContent = LABELS[job.status] + (measured ? ` ${job.progress}%` : "");
+  $("status").textContent = LABELS[job.status].replace("audio", job.part === "video" && video ? "video" : "sound") + (measured ? ` ${job.progress}%` : "");
   if (measured) $("bar").value = job.progress;
   else $("bar").removeAttribute("value");
 }
@@ -97,8 +107,11 @@ async function convert() {
   const mine = (controller = new AbortController());
   const url = $("url").value.trim();
   $("message").textContent = "";
-  $("player").pause();
-  $("player").removeAttribute("src");
+  for (const player of [$("audio"), $("video")]) {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+  }
   if (fileUrl) URL.revokeObjectURL(fileUrl);
   fileUrl = undefined;
   $("result").hidden = true;
@@ -111,8 +124,12 @@ async function convert() {
   $("convert").disabled = true;
   try {
     let job = {};
-    const bitrate = Number(document.querySelector("[name=bitrate]:checked").value);
-    for await (const update of request({ url, bitrate }, mine.signal)) {
+    const format = picked("format");
+    const quality = Number(picked(format));
+    const password = $("password").value || saved.get();
+    for await (const update of request({ url, format, quality, password }, mine.signal)) {
+      saved.set(password); // the server accepted it
+      $("locked").hidden = true;
       job = { ...job, ...update };
       show(job);
     }
@@ -120,11 +137,27 @@ async function convert() {
     if (mine.signal.aborted) return;
     $("result").hidden = true;
     $("message").textContent = error instanceof Friendly
-      ? error.message : "Lost the connection to the server. Check your internet and try again.";
+      ? error.message
+      : "Lost the connection to the server. Check your internet and try again.";
+    if (error instanceof Locked) {
+      saved.set("");
+      $("locked").hidden = false;
+      $("password").value = "";
+      $("password").focus();
+    }
   } finally {
     $("convert").disabled = false;
   }
 }
+
+// YouTube offers several video sizes; for Instagram the server always picks the best one.
+function showQualities() {
+  const video = picked("format") === "mp4";
+  $("mp3-quality").hidden = video;
+  $("mp4-quality").hidden = !video || /instagram\.com/i.test($("url").value);
+}
+$("form").addEventListener("input", showQualities);
+showQualities();
 
 $("form").addEventListener("submit", (event) => { event.preventDefault(); convert(); });
 
@@ -133,6 +166,7 @@ if (navigator.clipboard?.readText) {
   $("paste").addEventListener("click", async () => {
     try {
       $("url").value = (await navigator.clipboard.readText()).trim();
+      showQualities();
     } catch { /* permission refused: the user can still paste by hand */ }
     $("url").focus();
   });
