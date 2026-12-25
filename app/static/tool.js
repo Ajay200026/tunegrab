@@ -1,6 +1,7 @@
 import {
   Friendly, MAX_PIXELS, draw, editPdf, enhance, jpgUnder, openImage, parsePages, pdfBlob, pdfLib, pdfPages, size, stem, toBlob,
 } from "/lib.js";
+import { LOOKS, applyLook } from "/looks.js";
 import { setupPassport } from "/passport.js";
 import { setupSignature } from "/signature.js";
 import { choices, element, perFrame, slider } from "/ui.js";
@@ -332,7 +333,10 @@ function setupEnhancer(image, file, page) {
   preview.setAttribute("role", "img");
   preview.setAttribute("aria-label", "Preview of the improved photo");
   const context = preview.getContext("2d");
-  page.fields.innerHTML = slider("auto", "Auto fix", 0, 100, 70) + slider("light", "Brightness", -100, 100, 0)
+  const names = [["none", "None"], ...Object.entries(LOOKS).map(([key, { label }]) => [key, label])];
+  page.fields.innerHTML = `<fieldset class="looks"><legend>Look</legend><div>${names.map(([key, label]) =>
+    `<label><input type="radio" name="look" value="${key}"${key === "none" ? " checked" : ""}><span>${label}</span></label>`).join("")}</div></fieldset>`
+    + slider("strength", "Look strength", 0, 100, 100) + slider("auto", "Auto fix", 0, 100, 70) + slider("light", "Brightness", -100, 100, 0)
     + slider("colour", "Colour", 0, 100, 25) + slider("sharp", "Sharpness", 0, 100, 40);
   if (4 * image.width * image.height <= MAX_PIXELS) {
     page.fields.insertAdjacentHTML("beforeend", `<label class="check"><input type="checkbox" name="double">Make it twice as big (${image.width * 2} × ${image.height * 2})</label>`);
@@ -340,16 +344,29 @@ function setupEnhancer(image, file, page) {
   const hold = element("button", { type: "button", textContent: "Hold to see the original" });
   page.fields.prepend(element("div", { className: "compare" }, preview, hold));
 
+  // Every look is shown on the person's own photo.
+  const sample = draw(original, Math.min(1, 160 / Math.min(original.width, original.height)), "#fff");
+  for (const input of page.fields.querySelectorAll("[name=look]")) {
+    const thumbnail = applyLook(draw(sample), input.value);
+    thumbnail.setAttribute("aria-hidden", "true");
+    input.after(thumbnail);
+  }
+  const strengthField = page.fields.querySelector("[name=strength]").closest("label");
+
   const improve = (canvas) => {
     const target = canvas.getContext("2d");
     const pixels = target.getImageData(0, 0, canvas.width, canvas.height);
-    const { auto, light, colour, sharp } = page.options();
+    const { auto, light, colour, sharp, look, strength } = page.options();
     enhance(pixels, { auto: +auto, light: +light, colour: +colour, sharp: +sharp });
     target.putImageData(pixels, 0, 0);
-    return canvas;
+    return applyLook(canvas, look, strength / 100);
   };
   const showOriginal = () => { context.clearRect(0, 0, preview.width, preview.height); context.drawImage(original, 0, 0); };
-  const refresh = () => { showOriginal(); improve(preview); };
+  const refresh = () => {
+    strengthField.hidden = page.options().look === "none";
+    showOriginal();
+    improve(preview);
+  };
   page.onChange(refresh);
   hold.onpointerdown = (event) => { hold.setPointerCapture(event.pointerId); showOriginal(); };
   hold.onpointerup = hold.onpointercancel = refresh;

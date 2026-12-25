@@ -114,3 +114,11 @@ h1.small { font-size: clamp(2rem, 6vw, 3rem); margin-bottom: .8rem; }
 .signature canvas { max-height: 14rem; border-radius: 0; }
 .signature p { color: #a62315; }
 .row label.short input { width: 8rem; }
+.looks { flex: 1 1 100%; min-width: 0; }
+.looks div { display: flex; gap: .6rem; overflow-x: auto; padding: 4px 4px .7rem; }
+.looks label { flex: none; width: 5.5rem; margin: 0; text-align: center; font-size: .85rem; cursor: pointer; }
+.looks canvas { display: block; width: 100%; height: 5.5rem; object-fit: cover; border-radius: 10px; }
+.looks input:checked + canvas { outline: 3px solid var(--accent); }
+.looks input:focus-visible + canvas { outline: 3px solid var(--ink); }
+.looks span { padding: .3rem 0; border: 0; }
+.looks input:checked ~ span { font-weight: 700; }

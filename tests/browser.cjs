@@ -103,6 +103,19 @@ const probe = (name) => execFileSync("ffprobe", ["-v", "error", "-show_entries",
     assert.equal(await snap(), improved);
     await page.close();
   });
+  await test("photo looks", async () => {
+    const colour = (name) => [...execFileSync("ffmpeg", ["-v", "error", "-i", file(name), "-vf", "scale=1:1:flags=area,format=rgb24", "-f", "rawvideo", "-"])];
+    const seen = new Set();
+    for (const look of ["none", "vivid", "golden", "mono"]) {
+      const { names: [out] } = await use("photo-enhancer", ["dark.jpg"], async (p) => { await p.waitForSelector(".looks canvas"); await pick("look", look)(p); });
+      const [r, g, b] = colour(out);
+      seen.add([r, g, b].join());
+      if (look === "mono") assert(Math.max(r, g, b) - Math.min(r, g, b) <= 3, `${r},${g},${b}`);
+    }
+    assert.equal(seen.size, 4, "each look must differ");
+    await use("photo-enhancer", ["clear.png"], async (p) => { await p.waitForSelector(".looks canvas"); await pick("look", "old")(p); });
+    assert.equal(execFileSync("ffmpeg", ["-v", "error", "-i", file("clear-improved.png"), "-vf", "format=rgba", "-f", "rawvideo", "-"])[3], 0, "transparency must survive");
+  });
   await test("passport photo, sheet and PDF", async () => {
     const drag = async (p) => {
       await p.waitForSelector(".crop canvas");
