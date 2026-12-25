@@ -4,21 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TuneGrab</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c36'/><path d='M12 23V9l11-2v13' fill='none' stroke='%23ffc845' stroke-width='3'/><circle cx='9.500' cy='23' r='3.500' fill='%23ffc845'/><circle cx='20.500' cy='20' r='3.500' fill='%23ffc845'/></svg>">
+<link rel="icon" href="/favicon.svg">
+<link rel="preload" href="/vendor/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<header class="top">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32">TuneGrab</a>
+  <nav aria-label="Tools"><a href="/#photos">Photos</a><a href="/#pdf">PDF</a><a href="/#video">Video</a></nav>
+</header>
 <main>
-  <p class="brand"><a href="/">TuneGrab</a></p>
-  <h1 id="name" class="small"></h1>
+  <div class="title"><span class="tile" id="tile"></span><h1 id="name"></h1></div>
   <p id="intro" class="intro"></p>
 
   <label id="drop" class="drop">
     <input id="files" type="file">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
     <b id="choose"></b>
     <span>or drop here</span>
   </label>
-  <p class="note">Your files stay on this device. Nothing is uploaded.</p>
+  <p class="note safe"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>Your files stay on this device. Nothing is uploaded.</p>
   <ol id="list" class="files" hidden></ol>
 
   <form id="options" hidden>
@@ -29,6 +34,8 @@
   <p id="progress" role="status"></p>
 
   <section id="results" hidden aria-label="Finished files"></section>
+
+  <nav class="more" aria-labelledby="more"><h2 id="more"></h2><ul id="others"></ul></nav>
 </main>
 <script src="/tool.js" type="module"></script>
 </body>

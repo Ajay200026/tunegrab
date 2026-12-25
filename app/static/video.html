@@ -5,13 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TuneGrab: YouTube and Instagram to MP3 or MP4</title>
 <meta name="description" content="Paste a YouTube or Instagram link, preview it, and download it as MP3 audio or MP4 video.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c36'/><path d='M12 23V9l11-2v13' fill='none' stroke='%23ffc845' stroke-width='3'/><circle cx='9.500' cy='23' r='3.500' fill='%23ffc845'/><circle cx='20.500' cy='20' r='3.500' fill='%23ffc845'/></svg>">
+<link rel="icon" href="/favicon.svg">
+<link rel="preload" href="/vendor/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<header class="top">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32">TuneGrab</a>
+  <nav aria-label="Tools"><a href="/#photos">Photos</a><a href="/#pdf">PDF</a><a href="/#video">Video</a></nav>
+</header>
 <main>
-  <p class="brand"><a href="/">TuneGrab</a></p>
-  <h1>Paste a video link.<br>Get the MP3 or MP4.</h1>
+  <div class="title video"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-play"/></svg></span><h1>Save a video as MP3 or MP4</h1></div>
+  <p class="intro">Paste a YouTube or Instagram link. You can play the file here before you download it.</p>
 
   <form id="form" novalidate>
     <label for="url">YouTube or Instagram link</label>
@@ -59,7 +64,7 @@
       <div id="ready" hidden>
         <audio id="audio" controls preload="metadata"></audio>
         <video id="video" controls playsinline preload="metadata"></video>
-        <a class="primary" id="download" download>Download</a>
+        <a class="primary" id="download" download><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg><span>Download</span></a>
         <p class="note">The server keeps no copy, so download it before you close this page.</p>
       </div>
     </div>

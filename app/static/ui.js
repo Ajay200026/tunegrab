@@ -20,3 +20,10 @@ export function perFrame(work) {
     requestAnimationFrame(() => { waiting = false; work(); });
   };
 }
+
+/** An icon from icons.svg. */
+export function icon(name) {
+  const template = document.createElement("template");
+  template.innerHTML = `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
+  return template.content.firstChild;
+}

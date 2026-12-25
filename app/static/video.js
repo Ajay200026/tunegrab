@@ -91,7 +91,7 @@ function show(job) {
     $("audio").hidden = video;
     $("video").hidden = !video;
     $(video ? "video" : "audio").src = fileUrl;
-    $("download").textContent = video ? "Download MP4" : "Download MP3";
+    $("download").lastElementChild.textContent = video ? "Download MP4" : "Download MP3";
     $("download").href = fileUrl;
     $("download").download = job.filename;
     return;

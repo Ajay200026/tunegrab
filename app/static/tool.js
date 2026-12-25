@@ -4,7 +4,7 @@ import {
 import { LOOKS, applyLook } from "/looks.js";
 import { setupPassport } from "/passport.js";
 import { setupSignature } from "/signature.js";
-import { choices, element, perFrame, slider } from "/ui.js";
+import { choices, element, icon, perFrame, slider } from "/ui.js";
 
 const $ = (id) => document.getElementById(id);
 const IMAGES = "image/*,.heic,.heif", PDFS = "application/pdf,.pdf";
@@ -14,6 +14,7 @@ const TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
  *  Tools with a live preview have setup(image, file, page) instead, which returns a function that makes the results. */
 const TOOLS = {
   "compress-photo": {
+    icon: "image-down", group: "photos",
     title: "Shrink a photo to a set size",
     intro: "For online forms that only accept small photos. You get the best quality that fits under the size you pick.",
     accept: IMAGES, multiple: true, action: "Shrink",
@@ -30,6 +31,7 @@ const TOOLS = {
     },
   },
   "convert-image": {
+    icon: "arrow-left-right", group: "photos",
     title: "Convert an image", intro: "Change photos and screenshots to the format you need.",
     accept: IMAGES, multiple: true, action: "Convert",
     fields: choices("format", "Convert to", [["jpg", "JPG"], ["png", "PNG"], ["webp", "WebP"]], "jpg"),
@@ -40,21 +42,25 @@ const TOOLS = {
     }),
   },
   "photo-enhancer": {
+    icon: "sliders-horizontal", group: "photos",
     title: "Photo enhancer",
     intro: "Brighten, sharpen and bring out the colours. It improves what is in the photo; it can't invent detail that a very blurry photo never had.",
     accept: IMAGES, action: "Save improved photo", setup: setupEnhancer,
   },
   "passport-photo": {
+    icon: "square-user-round", group: "photos",
     title: "Passport photo maker",
     intro: "Crop a photo to the right size and get a sheet ready to print. Use a photo taken straight on, in even light, against a plain light wall.",
     accept: IMAGES, action: "Make my photos", setup: setupPassport,
   },
   "signature": {
+    icon: "signature", group: "photos",
     title: "Signature for forms",
     intro: "Sign on plain white paper with a dark pen and take a photo. This cleans the background, trims it and makes it the size the form asks for.",
     accept: IMAGES, action: "Make my signature", setup: setupSignature,
   },
   "images-to-pdf": {
+    icon: "file-image", group: "pdf",
     title: "Photos to PDF", intro: "Put photos of documents, bills or notes into one PDF, in the order you choose.",
     accept: IMAGES, multiple: true, ordered: true, action: "Make PDF",
     fields: choices("page", "Page size", [["a4", "A4"], ["photo", "Same as photo"]], "a4"),
@@ -77,6 +83,7 @@ const TOOLS = {
     },
   },
   "pdf-to-images": {
+    icon: "images", group: "pdf",
     title: "PDF to JPG", intro: "Save every page of a PDF as a picture.",
     accept: PDFS, action: "Make pictures",
     fields: choices("dpi", "Quality", [["100", "Small"], ["150", "Normal"], ["250", "High"]], "150"),
@@ -91,6 +98,7 @@ const TOOLS = {
     },
   },
   "merge-pdf": {
+    icon: "file-stack", group: "pdf",
     title: "Merge PDFs", intro: "Join PDFs into one file, in the order you choose.",
     accept: PDFS, multiple: true, ordered: true, minimum: 2, action: "Merge",
     async run(files, _, report) {
@@ -104,6 +112,7 @@ const TOOLS = {
     },
   },
   "split-pdf": {
+    icon: "scissors", group: "pdf",
     title: "Split a PDF", intro: "Take out only the pages you need.",
     accept: PDFS, action: "Split",
     fields: `<label class="text">Pages to keep<input name="pages" placeholder="1-3, 5" autocomplete="off"></label>`
@@ -125,6 +134,7 @@ const TOOLS = {
     },
   },
   "compress-pdf": {
+    icon: "file-down", group: "pdf",
     title: "Shrink a PDF", intro: "Best for scanned documents. Each page becomes a picture, so you can no longer select or search the text.",
     accept: PDFS, action: "Shrink",
     fields: choices("level", "Quality", [["small", "Smallest"], ["balanced", "Balanced"], ["clear", "Clearest"]], "balanced"),
@@ -171,6 +181,11 @@ let busy = false;
 
 document.title = `${tool.title} | TuneGrab`;
 $("name").textContent = tool.title;
+$("tile").append(icon(tool.icon));
+document.querySelector("main").classList.add(tool.group);
+$("more").textContent = tool.group === "pdf" ? "More PDF tools" : "More photo tools";
+$("others").append(...Object.entries(TOOLS).filter(([, other]) => other.group === tool.group && other !== tool)
+  .map(([path, other]) => element("li", {}, element("a", { href: `/${path}` }, icon(other.icon), other.title))));
 $("intro").textContent = tool.intro;
 $("choose").textContent = tool.multiple ? `Choose ${noun}s` : `Choose a ${noun}`;
 $("files").accept = tool.accept;
@@ -198,7 +213,7 @@ function link(blob) {
 }
 
 const downloadLink = (name, blob, text, id = "") =>
-  element("a", { className: "primary", href: link(blob), download: name, textContent: text, id });
+  element("a", { className: "primary", href: link(blob), download: name, id }, icon("download"), text);
 
 async function add(chosen) {
   if (busy || !chosen.length) return;
@@ -218,18 +233,18 @@ function showFiles() {
   $("list").hidden = !files.length;
   $("options").hidden = !files.length || !!tool.setup;
   $("list").replaceChildren(...files.map((file, index) => {
-    const move = (by, label, text) => element("button", {
-      type: "button", ariaLabel: `Move ${file.name} ${label}`, textContent: text, disabled: !files[index + by],
+    const move = (by, label, name) => element("button", {
+      type: "button", ariaLabel: `Move ${file.name} ${label}`, disabled: !files[index + by],
       onclick() { change(() => { [files[index], files[index + by]] = [files[index + by], files[index]]; }); },
-    });
-    return element("li", {},
+    }, icon(name));
+    return element("li", {}, icon(noun === "PDF" ? "file-text" : "image"),
       element("span", { textContent: file.name, title: file.name }),
       element("small", { textContent: size(file.size) }),
-      ...(tool.ordered && files.length > 1 ? [move(-1, "up", "↑"), move(1, "down", "↓")] : []),
+      ...(tool.ordered && files.length > 1 ? [move(-1, "up", "arrow-up"), move(1, "down", "arrow-down")] : []),
       element("button", {
-        type: "button", ariaLabel: `Remove ${file.name}`, textContent: "×",
+        type: "button", ariaLabel: `Remove ${file.name}`,
         onclick() { change(() => files.splice(index, 1)); },
-      }));
+      }, icon("x")));
   }));
   if (tool.setup) startPreview(files[0]);
 }
@@ -262,7 +277,7 @@ async function finish(work) {
 
 async function showResults(results) {
   const nodes = results.map(({ name, blob, note }) => element("div", { className: "out" },
-    ...(blob.type.startsWith("image/") ? [element("img", { src: link(blob), alt: "", loading: "lazy" })] : []),
+    ...(blob.type.startsWith("image/") ? [element("img", { src: link(blob), alt: "", loading: "lazy" })] : [element("span", { className: "tile" }, icon("file-text"))]),
     element("div", {}, element("b", { textContent: name }), element("small", { textContent: `${size(blob.size)} · ${note}` })),
     downloadLink(name, blob, "Download")));
   if (results.length > 1) {

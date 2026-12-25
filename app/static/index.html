@@ -3,40 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TuneGrab: everyday tools for video, photos and PDFs</title>
-<meta name="description" content="Save videos as MP3 or MP4, shrink photos for online forms, improve photos, and convert, merge or split PDFs.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c36'/><path d='M12 23V9l11-2v13' fill='none' stroke='%23ffc845' stroke-width='3'/><circle cx='9.500' cy='23' r='3.500' fill='%23ffc845'/><circle cx='20.500' cy='20' r='3.500' fill='%23ffc845'/></svg>">
+<title>TuneGrab: get photos and PDFs ready to upload</title>
+<meta name="description" content="Shrink photos for online forms, make passport photos, clean up signatures, and convert, merge or split PDFs. Your photos and PDFs stay on your device.">
+<link rel="icon" href="/favicon.svg">
+<link rel="preload" href="/vendor/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <p class="brand"><a href="/">TuneGrab</a></p>
-  <h1>What do you need to do?</h1>
+<header class="top">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32">TuneGrab</a>
+  <nav aria-label="Tools"><a href="/#photos">Photos</a><a href="/#pdf">PDF</a><a href="/#video">Video</a></nav>
+</header>
+<main class="home">
+  <section class="hero">
+    <div>
+      <h1>Get your photos and PDFs ready to upload.</h1>
+      <p>Make a file the size a form asks for, print passport photos, or turn documents into one PDF. No app and no sign-up.</p>
+      <p class="actions"><a class="primary" href="#photos">Choose a tool</a></p>
+      <p class="safe"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>Photos and PDFs never leave your device</p>
+    </div>
+    <ul class="jobs" aria-label="Examples">
+      <li><a class="photos" href="/compress-photo"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image-down"/></svg></span><span><b>Photo for an online form</b><small>3.4 MB<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg><span class="hidden"> to </span><strong>under 50 KB</strong></small></span></a></li>
+      <li><a class="photos" href="/passport-photo"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-user-round"/></svg></span><span><b>Passport photos to print</b><small>1 photo<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg><span class="hidden"> to </span><strong>8 on a sheet</strong></small></span></a></li>
+      <li><a class="photos" href="/signature"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signature"/></svg></span><span><b>Signature for an application</b><small>phone photo<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg><span class="hidden"> to </span><strong>140 × 60 px</strong></small></span></a></li>
+      <li><a class="pdf" href="/images-to-pdf"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-image"/></svg></span><span><b>Certificates to send</b><small>5 photos<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg><span class="hidden"> to </span><strong>1 PDF</strong></small></span></a></li>
+    </ul>
+  </section>
 
-  <h2 class="group">Video and music</h2>
-  <ul class="tools">
-    <li><a href="/video"><b>Save a video as MP3 or MP4</b><span>From a YouTube or Instagram link. Needs the site password.</span></a></li>
-  </ul>
+  <section class="group photos" id="photos">
+    <div><h2>Photos</h2><p>For forms, IDs and sharing.</p></div>
+    <ul class="tools">
+      <li><a href="/compress-photo"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image-down"/></svg></span><b>Shrink a photo to a set size</b><span>For forms that ask for under 50 KB, 100 KB and so on.</span></a></li>
+      <li><a href="/passport-photo"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-user-round"/></svg></span><b>Passport photo maker</b><span>Crop to the right size and print several on one sheet.</span></a></li>
+      <li><a href="/signature"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signature"/></svg></span><b>Signature for forms</b><span>Clean up a photo of your signature and fit the form's size.</span></a></li>
+      <li><a href="/photo-enhancer"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sliders-horizontal"/></svg></span><b>Photo enhancer</b><span>Fix dark or dull photos, and add a look like Vivid or Warm.</span></a></li>
+      <li><a href="/convert-image"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left-right"/></svg></span><b>Convert an image</b><span>Change photos to JPG, PNG or WebP.</span></a></li>
+    </ul>
+  </section>
 
-  <h2 class="group">Photos</h2>
-  <ul class="tools">
-    <li><a href="/compress-photo"><b>Shrink a photo to a set size</b><span>For forms that ask for under 50 KB, 100 KB and so on.</span></a></li>
-    <li><a href="/passport-photo"><b>Passport photo maker</b><span>Crop to the right size and print several on one sheet.</span></a></li>
-    <li><a href="/signature"><b>Signature for forms</b><span>Clean up a photo of your signature and fit the form's size.</span></a></li>
-    <li><a href="/photo-enhancer"><b>Photo enhancer</b><span>Fix dark or dull photos, and add a look like Vivid, Warm or Black &amp; white.</span></a></li>
-    <li><a href="/convert-image"><b>Convert an image</b><span>Change photos to JPG, PNG or WebP.</span></a></li>
-  </ul>
+  <section class="group pdf" id="pdf">
+    <div><h2>PDF</h2><p>For documents, bills and notes.</p></div>
+    <ul class="tools">
+      <li><a href="/images-to-pdf"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-image"/></svg></span><b>Photos to PDF</b><span>Put photos of documents into one PDF.</span></a></li>
+      <li><a href="/pdf-to-images"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#images"/></svg></span><b>PDF to JPG</b><span>Save each page as a picture.</span></a></li>
+      <li><a href="/merge-pdf"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-stack"/></svg></span><b>Merge PDFs</b><span>Join several PDFs into one.</span></a></li>
+      <li><a href="/split-pdf"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#scissors"/></svg></span><b>Split a PDF</b><span>Take out only the pages you need.</span></a></li>
+      <li><a href="/compress-pdf"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-down"/></svg></span><b>Shrink a PDF</b><span>Make scanned PDFs small enough to upload or email.</span></a></li>
+    </ul>
+  </section>
 
-  <h2 class="group">PDF</h2>
-  <ul class="tools">
-    <li><a href="/images-to-pdf"><b>Photos to PDF</b><span>Put photos of documents into one PDF.</span></a></li>
-    <li><a href="/pdf-to-images"><b>PDF to JPG</b><span>Save each page as a picture.</span></a></li>
-    <li><a href="/merge-pdf"><b>Merge PDFs</b><span>Join several PDFs into one.</span></a></li>
-    <li><a href="/split-pdf"><b>Split a PDF</b><span>Take out only the pages you need.</span></a></li>
-    <li><a href="/compress-pdf"><b>Shrink a PDF</b><span>Make scanned PDFs small enough to upload or email.</span></a></li>
-  </ul>
+  <section class="group video" id="video">
+    <div><h2>Video and music</h2><p>For videos you own or may download.</p></div>
+    <ul class="tools">
+      <li><a href="/video"><span class="tile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-play"/></svg></span><b>Save a video as MP3 or MP4</b><span>From a YouTube or Instagram link. Needs the site password.</span></a></li>
+    </ul>
+  </section>
 
-  <footer>Photo and PDF tools work inside your browser. Your files are never uploaded.</footer>
+  <section class="privacy">
+    <h2>Safe for ID cards and certificates</h2>
+    <div>
+      <p><svg class="icon" aria-hidden="true"><use href="/icons.svg#smartphone"/></svg><span><b>Photo and PDF tools</b>The work happens inside your browser, on your own phone or computer. We never receive your files.</span></p>
+      <p><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg><span><b>Video tool</b>This one uses our server to fetch the video, so it needs a password. The server keeps no copy.</span></p>
+    </div>
+  </section>
+  <footer>Only save videos you own or have permission to download.</footer>
 </main>
 </body>
 </html>

@@ -206,10 +206,20 @@ const probe = (name) => execFileSync("ffprobe", ["-v", "error", "-show_entries",
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(base);
     if (shots) await page.screenshot({ path: path.join(shots, "home.png"), fullPage: true });
+    await page.setViewportSize({ width: 320, height: 700 });
+    // Every icon must exist in the icon file.
+    const icons = await (await page.request.get(`${base}/icons.svg`)).text();
+    const seen = new Set();
+    const collect = async () => (await page.$$eval("use", (all) => all.map((use) => use.getAttribute("href").split("#")[1]))).forEach((name) => seen.add(name));
+    await collect();
     for (const href of await page.$$eval(".tools a", (all) => all.map((a) => a.getAttribute("href")))) {
       assert.equal((await page.goto(base + href)).status(), 200, href);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), href);
+      await collect();
     }
+    assert(seen.size > 12);
+    for (const name of seen) assert(icons.includes(`id="${name}"`), `icon ${name}`);
+    await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(`${base}/photo-enhancer`);
     await page.setInputFiles("#files", file("dark.jpg"));
     await page.waitForSelector(".compare canvas");
