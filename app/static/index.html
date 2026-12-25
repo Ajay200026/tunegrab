@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TuneGrab: YouTube and Instagram to MP3</title>
+<meta name="description" content="Paste a YouTube or Instagram link, listen to the audio, and download it as an MP3.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c36'/><path d='M12 23V9l11-2v13' fill='none' stroke='%23ffc845' stroke-width='3'/><circle cx='9.500' cy='23' r='3.500' fill='%23ffc845'/><circle cx='20.500' cy='20' r='3.500' fill='%23ffc845'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <p class="brand">TuneGrab</p>
+  <h1>Paste a video link.<br>Get the MP3.</h1>
+
+  <form id="form" novalidate>
+    <label for="url">YouTube or Instagram link</label>
+    <div class="field">
+      <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="https://youtu.be/…" aria-describedby="message">
+      <button type="button" id="paste" hidden>Paste</button>
+    </div>
+    <div class="row">
+      <fieldset>
+        <legend>Quality</legend>
+        <label><input type="radio" name="bitrate" value="128"><span>128 kbps</span></label>
+        <label><input type="radio" name="bitrate" value="192" checked><span>192 kbps</span></label>
+        <label><input type="radio" name="bitrate" value="320"><span>320 kbps</span></label>
+      </fieldset>
+      <button class="primary" id="convert">Convert</button>
+    </div>
+    <p id="message" role="alert"></p>
+  </form>
+
+  <section id="result" hidden aria-label="Your audio">
+    <img id="cover" alt="" hidden>
+    <div class="details">
+      <h2 id="title"></h2>
+      <p id="meta"></p>
+      <div id="working">
+        <p id="status" role="status"></p>
+        <progress id="bar" max="100" aria-label="Conversion progress"></progress>
+      </div>
+      <div id="ready" hidden>
+        <audio id="player" controls preload="metadata"></audio>
+        <a class="primary" id="download" download>Download MP3</a>
+        <p class="note" id="expiry"></p>
+      </div>
+    </div>
+  </section>
+
+  <footer>Only convert videos you own or have permission to download.</footer>
+</main>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
