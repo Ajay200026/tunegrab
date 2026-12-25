@@ -10,5 +10,6 @@ COPY app app
 RUN useradd --create-home web
 USER web
 EXPOSE 8000
-# One worker process on purpose: jobs live in memory.
+# Trust the hosting proxy's X-Forwarded-For so the hourly limit counts visitors.
+ENV FORWARDED_ALLOW_IPS=*
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

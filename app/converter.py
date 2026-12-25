@@ -1,4 +1,5 @@
 """Download the audio of one video with yt-dlp and convert it to MP3 with ffmpeg."""
+import base64
 import logging
 import os
 import shutil
@@ -10,9 +11,9 @@ import yt_dlp
 
 log = logging.getLogger("tunegrab")
 
-MAX_MINUTES = int(os.getenv("MAX_MINUTES", "60"))
-MAX_DOWNLOAD_MB = int(os.getenv("MAX_DOWNLOAD_MB", "500"))
-JOB_TIMEOUT = int(os.getenv("JOB_TIMEOUT_SECONDS", "900"))
+MAX_MINUTES = int(os.getenv("MAX_MINUTES", "30"))
+MAX_DOWNLOAD_MB = int(os.getenv("MAX_DOWNLOAD_MB", "300"))
+JOB_TIMEOUT = int(os.getenv("JOB_TIMEOUT_SECONDS", "200"))
 COOKIES_FILE = os.getenv("COOKIES_FILE")
 
 FRIENDLY_ERRORS = [
@@ -41,7 +42,8 @@ def friendly(error: Exception) -> str:
     return "Couldn't convert this video. Try again, or try another link."
 
 
-def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None]) -> Path:
+def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None],
+            cancelled: Callable[[], bool] = lambda: False) -> Path:
     """Convert `url` into `folder`, reporting through `update(**fields)`."""
     deadline = time.monotonic() + JOB_TIMEOUT
     rejected: list[str] = []
@@ -61,6 +63,8 @@ def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None]) -
         return None
 
     def on_download(event):
+        if cancelled():
+            raise yt_dlp.utils.DownloadCancelled("the visitor left")
         if time.monotonic() > deadline:
             rejected.append("This took too long. Try a shorter video.")
             raise yt_dlp.utils.DownloadCancelled("deadline")
@@ -71,6 +75,10 @@ def convert(url: str, bitrate: int, folder: Path, update: Callable[..., None]) -
     def on_postprocess(event):
         if event["status"] == "started" and event["postprocessor"] == "ExtractAudio":
             update(status="converting", progress=100)
+        elif event["status"] == "finished" and event["postprocessor"] == "ThumbnailsConvertor":
+            cover = folder / "audio.jpg"
+            if cover.exists():
+                update(cover="data:image/jpeg;base64," + base64.b64encode(cover.read_bytes()).decode())
 
     options = {
         "format": "bestaudio/best",

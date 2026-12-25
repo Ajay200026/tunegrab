@@ -4,10 +4,12 @@ const LABELS = {
   fetching: "Finding the video…",
   downloading: "Downloading audio",
   converting: "Converting to MP3…",
+  receiving: "Getting your MP3 ready",
 };
-let run = 0; // a newer conversion makes older polling stop
+class Friendly extends Error {} // safe to show as is
+let controller; // cancels the previous conversion
+let fileUrl;
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const clock = (s) => {
   s = Math.round(s);
   const pad = (n) => String(n).padStart(2, "0");
@@ -15,18 +17,51 @@ const clock = (s) => {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 };
 
-async function api(path, options) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw Object.assign(new Error("Can't reach the server. Check your connection."), { offline: true });
-  }
-  const data = await response.json().catch(() => ({}));
+/** Sends the link and yields progress updates, then the MP3 as a Blob.
+ *  The response is one JSON object per line; after the "done" line come the raw MP3 bytes. */
+async function* request(body, signal) {
+  const response = await fetch("/api/convert", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "That link couldn't be read. Check it and try again.");
+    const { detail } = await response.json().catch(() => ({}));
+    throw new Friendly(typeof detail === "string" ? detail : "Couldn't convert this link. Try again.");
   }
-  return data;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = new Uint8Array();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) throw new Friendly("The connection ended early. Try again, or try a shorter video.");
+    const joined = new Uint8Array(pending.length + value.length);
+    joined.set(pending);
+    joined.set(value, pending.length);
+    pending = joined;
+
+    let end;
+    while ((end = pending.indexOf(10)) >= 0) {
+      const update = JSON.parse(decoder.decode(pending.subarray(0, end)));
+      pending = pending.slice(end + 1);
+      if (update.status === "error") throw new Friendly(update.error);
+      if (update.status !== "done") { yield update; continue; }
+
+      const chunks = [pending];
+      let received = pending.length;
+      while (received < update.size) {
+        yield { ...update, status: "receiving", progress: Math.floor((received * 100) / update.size) };
+        const next = await reader.read();
+        if (next.done) throw new Friendly("The download was cut off. Try again.");
+        chunks.push(next.value);
+        received += next.value.length;
+      }
+      yield { ...update, blob: new Blob(chunks, { type: "audio/mpeg" }) };
+      return;
+    }
+  }
 }
 
 function show(job) {
@@ -36,33 +71,36 @@ function show(job) {
     job.author,
     job.duration && clock(job.duration),
     job.size && `${(job.size / 1048576).toFixed(1)} MB`,
-    job.status === "done" && `${job.bitrate} kbps`,
+    job.blob && `${job.bitrate} kbps`,
   ].filter(Boolean).join(" · ");
 
-  $("cover").hidden = !job.thumbnail;
-  if (job.thumbnail && $("cover").getAttribute("src") !== job.thumbnail) $("cover").src = job.thumbnail;
+  $("cover").hidden = !job.cover;
+  if (job.cover && $("cover").getAttribute("src") !== job.cover) $("cover").src = job.cover;
 
-  const done = job.status === "done";
-  $("working").hidden = done;
-  $("ready").hidden = !done;
-  if (done) {
-    $("player").src = job.audio;
-    $("download").href = job.download;
-    $("expiry").textContent = `The file is deleted from the server after ${job.keep_minutes} minutes.`;
+  $("working").hidden = !!job.blob;
+  $("ready").hidden = !job.blob;
+  if (job.blob) {
+    fileUrl = URL.createObjectURL(job.blob);
+    $("player").src = fileUrl;
+    $("download").href = fileUrl;
+    $("download").download = job.filename;
     return;
   }
-  const downloading = job.status === "downloading";
-  $("status").textContent = LABELS[job.status] + (downloading ? ` ${job.progress}%` : "");
-  if (downloading) $("bar").value = job.progress;
+  const measured = job.status === "downloading" || job.status === "receiving";
+  $("status").textContent = LABELS[job.status] + (measured ? ` ${job.progress}%` : "");
+  if (measured) $("bar").value = job.progress;
   else $("bar").removeAttribute("value");
 }
 
 async function convert() {
-  const mine = ++run;
+  controller?.abort();
+  const mine = (controller = new AbortController());
   const url = $("url").value.trim();
   $("message").textContent = "";
   $("player").pause();
   $("player").removeAttribute("src");
+  if (fileUrl) URL.revokeObjectURL(fileUrl);
+  fileUrl = undefined;
   $("result").hidden = true;
   if (!url) {
     $("message").textContent = "Paste a link first.";
@@ -72,27 +110,17 @@ async function convert() {
 
   $("convert").disabled = true;
   try {
-    let job = await api("/api/jobs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, bitrate: Number(document.querySelector("[name=bitrate]:checked").value) }),
-    });
-    let misses = 0;
-    while (mine === run) {
-      if (job.status === "error") throw new Error(job.error);
+    let job = {};
+    const bitrate = Number(document.querySelector("[name=bitrate]:checked").value);
+    for await (const update of request({ url, bitrate }, mine.signal)) {
+      job = { ...job, ...update };
       show(job);
-      if (job.status === "done") break;
-      await wait(800);
-      try {
-        job = await api(`/api/jobs/${job.id}`);
-        misses = 0;
-      } catch (error) {
-        if (!error.offline || ++misses > 5) throw error; // ride out short connection drops
-      }
     }
   } catch (error) {
+    if (mine.signal.aborted) return;
     $("result").hidden = true;
-    $("message").textContent = error.message;
+    $("message").textContent = error instanceof Friendly
+      ? error.message : "Lost the connection to the server. Check your internet and try again.";
   } finally {
     $("convert").disabled = false;
   }

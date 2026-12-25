@@ -1,9 +1,9 @@
 """End-to-end tests: real yt-dlp and ffmpeg, against media served from this machine."""
 import functools
 import http.server
+import json
 import subprocess
 import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -68,43 +68,45 @@ def reset():
 
 
 def run(client, monkeypatch, url, bitrate=192):
+    """Returns (merged updates, mp3 bytes)."""
     monkeypatch.setattr(main, "parse_link", lambda _: Link("youtube", url, url))
-    job = client.post("/api/jobs", json={"url": url, "bitrate": bitrate}).json()
-    for _ in range(150):
-        job = client.get(f"/api/jobs/{job['id']}").json()
-        if job["status"] in {"done", "error"}:
-            return job
-        time.sleep(0.1)
-    raise AssertionError(job)
+    rest = client.post("/api/convert", json={"url": url, "bitrate": bitrate}).content
+    job = {}
+    while job.get("status") not in {"done", "error"}:
+        line, _, rest = rest.partition(b"\n")
+        job.update(json.loads(line))
+    return job, rest
 
 
-def test_convert_preview_download(client, media, monkeypatch, tmp_path):
-    job = run(client, monkeypatch, f"{media}/song.mp4", 320)
+def test_convert(client, media, monkeypatch, tmp_path):
+    monkeypatch.setattr(main.tempfile, "tempdir", str(tmp_path))
+    job, mp3 = run(client, monkeypatch, f"{media}/song.mp4", 320)
     assert job["status"] == "done", job
-    preview = client.get(job["audio"], headers={"Range": "bytes=0-99"})  # needed for seeking
-    assert preview.status_code == 206 and len(preview.content) == 100
-    assert preview.headers["content-disposition"].startswith("inline")
-    download = client.get(job["download"])
-    assert download.headers["content-disposition"] == 'attachment; filename="song.mp3"'
-    (tmp_path / "out.mp3").write_bytes(download.content)
+    assert job["filename"] == "song.mp3" and job["size"] == len(mp3)
+    assert not list(tmp_path.iterdir()), "temporary files must be deleted"
+    (tmp_path / "out.mp3").write_bytes(mp3)
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,bit_rate:format=duration",
                             "-of", "csv=p=0", str(tmp_path / "out.mp3")], capture_output=True, text=True).stdout
     assert "mp3,320000" in probe
     assert float(probe.split()[-1]) == pytest.approx(5, abs=0.3)
-    # the same request reuses the finished file
-    assert client.post("/api/jobs", json={"url": "x", "bitrate": 320}).json()["id"] == job["id"]
 
 
 def test_silent_and_missing_videos(client, media, monkeypatch):
-    assert run(client, monkeypatch, f"{media}/silent.mp4")["error"] == "No audio was found in this post."
-    assert "unavailable" in run(client, monkeypatch, f"{media}/nope.mp4")["error"]
+    assert run(client, monkeypatch, f"{media}/silent.mp4")[0]["error"] == "No audio was found in this post."
+    assert "unavailable" in run(client, monkeypatch, f"{media}/nope.mp4")[0]["error"]
+
+
+def test_stops_when_visitor_leaves(media, tmp_path):
+    with pytest.raises(converter.ConversionError):
+        converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **_: None, lambda: True)
+    assert not (tmp_path / "audio.mp3").exists()
 
 
 def test_too_long(media, monkeypatch, tmp_path):
     from yt_dlp.extractor.generic import GenericIE
     monkeypatch.setattr(GenericIE, "_real_extract", lambda self, url: {
         "id": "x", "title": "Long", "duration": 99999, "url": url, "ext": "mp4"})
-    with pytest.raises(converter.ConversionError, match="60-minute"):
+    with pytest.raises(converter.ConversionError, match="30-minute"):
         converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **_: None)
     assert not list(tmp_path.glob("audio.*"))
 
@@ -118,8 +120,9 @@ def test_thumbnail_is_saved_and_embedded(media, monkeypatch, tmp_path):
         "thumbnail": (tmp_path / "t.png").as_uri()})
     monkeypatch.setattr(converter.yt_dlp, "YoutubeDL",
                         functools.partial(_with_file_urls, converter.yt_dlp.YoutubeDL))
-    mp3 = converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **_: None)
-    assert (tmp_path / "audio.jpg").exists()
+    seen = {}
+    mp3 = converter.convert(f"{media}/song.mp4", 192, tmp_path, lambda **f: seen.update(f))
+    assert seen["cover"].startswith("data:image/jpeg;base64,/9j/")
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format_tags=title,artist",
                           "-of", "default", str(mp3)], capture_output=True, text=True).stdout
     assert "codec_type=video" in out and "TAG:title=T" in out and "TAG:artist=Me" in out
@@ -130,16 +133,7 @@ def _with_file_urls(cls, options):
 
 
 def test_rejects_bad_input_and_limits_rate(client, monkeypatch):
-    assert client.post("/api/jobs", json={"url": "http://127.0.0.1/"}).status_code == 400
-    assert client.post("/api/jobs", json={"url": YT, "bitrate": 999}).status_code == 422
-    assert client.get("/api/jobs/unknown").status_code == 404
+    assert client.post("/api/convert", json={"url": "http://127.0.0.1/"}).status_code == 400
+    assert client.post("/api/convert", json={"url": YT, "bitrate": 999}).status_code == 422
     monkeypatch.setattr(main, "RATE_LIMIT", 0)
-    assert client.post("/api/jobs", json={"url": YT}).status_code == 429
-
-
-def test_expired_files_are_deleted(client, media, monkeypatch):
-    job = run(client, monkeypatch, f"{media}/song.mp4", 128)
-    stored = main.store.jobs[job["id"]]
-    stored.finished = 1
-    main.store.cleanup()
-    assert client.get(job["audio"]).status_code == 404 and not stored.folder.exists()
+    assert client.post("/api/convert", json={"url": YT}).status_code == 429
