@@ -192,3 +192,9 @@ def test_password(client, monkeypatch):
     assert ask(password="sésame") == 400  # accepted, then the bad link is refused
     monkeypatch.setattr(main, "RATE_LIMIT", 1)
     assert ask(password="nope") == 429
+
+
+def test_size_limit_follows_free_disk_space(client, media, monkeypatch):
+    usage = type("Usage", (), {"free": 0})
+    monkeypatch.setattr(converter.shutil, "disk_usage", lambda _: usage)
+    assert "over the 0 MB limit" in run(client, monkeypatch, f"{media}/song.mp4", 720, "mp4")[0]["error"]

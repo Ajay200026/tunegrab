@@ -39,9 +39,9 @@ Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pyt
 | Variable | Default | Meaning |
 |---|---|---|
 | `MAX_MINUTES` | 30 | Longest video accepted |
-| `MAX_DOWNLOAD_MB` | 300 | Largest source download |
+| `MAX_DOWNLOAD_MB` | 230 | Largest source download (lower if the disk has less than twice this free) |
 | `JOB_TIMEOUT_SECONDS` | 200 | Download time limit |
-| `WORKERS` | 2 | Conversions at once per instance |
+| `WORKERS` | 2 | MP3 conversions at once per instance (videos run one at a time) |
 | `MAX_WAITING` | 20 | Queue length per instance |
 | `RATE_LIMIT_PER_HOUR` | 30 | Conversions per visitor |
 | `SITE_PASSWORD` | none | If set, visitors must enter this password |

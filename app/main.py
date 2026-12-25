@@ -31,7 +31,8 @@ HEARTBEAT = 10  # seconds of silence before repeating the status, so proxies kee
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="TuneGrab")
-slots = asyncio.Semaphore(WORKERS)
+# Videos run one at a time: hosts such as Vercel give an instance only 500 MB of disk.
+slots = {"mp3": asyncio.Semaphore(WORKERS), "mp4": asyncio.Semaphore(1)}
 active = 0
 recent: dict[str, deque] = defaultdict(deque)
 
@@ -73,7 +74,7 @@ async def stream(link: Link, kind: str, quality: int):
         yield line(status="queued", platform=link.platform, format=kind, quality=quality)
         while True:
             try:
-                await asyncio.wait_for(slots.acquire(), HEARTBEAT)
+                await asyncio.wait_for(slots[kind].acquire(), HEARTBEAT)
                 break
             except TimeoutError:
                 yield line(status="queued")
@@ -81,7 +82,7 @@ async def stream(link: Link, kind: str, quality: int):
             async for part in run(link, kind, quality):
                 yield part
         finally:
-            slots.release()
+            slots[kind].release()
     finally:
         active -= 1
 

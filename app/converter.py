@@ -12,11 +12,12 @@ import yt_dlp
 log = logging.getLogger("tunegrab")
 
 MAX_MINUTES = int(os.getenv("MAX_MINUTES", "30"))
-MAX_DOWNLOAD_MB = int(os.getenv("MAX_DOWNLOAD_MB", "300"))
+MAX_DOWNLOAD_MB = int(os.getenv("MAX_DOWNLOAD_MB", "230"))
 JOB_TIMEOUT = int(os.getenv("JOB_TIMEOUT_SECONDS", "200"))
 COOKIES_FILE = os.getenv("COOKIES_FILE")
 
 FRIENDLY_ERRORS = [
+    (("no space left",), "The server ran out of space. Try again in a minute, or choose a lower quality."),
     (("not a bot", "http error 429", "rate-limit"),
      "The site is blocking this server right now. Try again later."),
     (("private",), "This video is private."),
@@ -50,6 +51,8 @@ def convert(url: str, kind: str, quality: int, folder: Path, update: Callable[..
     """
     deadline = time.monotonic() + JOB_TIMEOUT
     rejected: list[str] = []
+    # Joining picture and sound needs room for a second copy of the file.
+    limit_mb = min(MAX_DOWNLOAD_MB, shutil.disk_usage(folder).free // 2**20 * 48 // 100)
     sizes: dict[str, int] = {}  # bytes per downloaded file: MP4s often come as picture + sound
 
     def inspect(info, *, incomplete=False):
@@ -73,9 +76,9 @@ def convert(url: str, kind: str, quality: int, folder: Path, update: Callable[..
             rejected.append("This took too long. Try a shorter video.")
             raise yt_dlp.utils.DownloadCancelled("deadline")
         sizes[event["filename"]] = max(event.get("total_bytes") or 0, event.get("downloaded_bytes") or 0)
-        if sum(sizes.values()) > MAX_DOWNLOAD_MB * 1024 * 1024:
+        if sum(sizes.values()) > limit_mb * 2**20:
             hint = "Choose a lower quality or MP3." if kind == "mp4" else "Try a shorter video."
-            rejected.append(f"This file is over the {MAX_DOWNLOAD_MB} MB limit. {hint}")
+            rejected.append(f"This file is over the {limit_mb} MB limit. {hint}")
             raise yt_dlp.utils.DownloadCancelled("too big")
         total = event.get("total_bytes") or event.get("total_bytes_estimate")
         if event["status"] == "downloading" and total:
