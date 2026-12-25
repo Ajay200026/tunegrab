@@ -89,6 +89,45 @@ export async function jpgUnder(image, limit) {
   throw new Friendly("That size is too small for this photo. Choose a bigger one.");
 }
 
+/** A JPG with exactly the canvas's pixels, between `min` and `max` bytes. */
+export async function jpgBetween(canvas, min, max, dpi) {
+  let blob = await toBlob(canvas, "image/jpeg", 0.95);
+  if (blob.size > max - 32) {
+    let low = 0.1, high = 0.95;
+    blob = await toBlob(canvas, "image/jpeg", low);
+    if (blob.size > max - 32) throw new Friendly(`This photo can't fit under ${size(max)} at that size. Choose a bigger file size.`);
+    for (let step = 0; step < 7; step++) {
+      const middle = (low + high) / 2, attempt = await toBlob(canvas, "image/jpeg", middle);
+      if (attempt.size <= max - 32) [low, blob] = [middle, attempt];
+      else high = middle;
+    }
+  }
+  return new Blob([finishJpg(new Uint8Array(await blob.arrayBuffer()), min, dpi)], { type: "image/jpeg" });
+}
+
+/** Record the print resolution, and pad with an invisible comment when a form demands a minimum size. */
+export function finishJpg(bytes, min = 0, dpi = 0) {
+  const jfif = bytes[2] === 0xff && bytes[3] === 0xe0 && String.fromCharCode(...bytes.subarray(6, 10)) === "JFIF";
+  if (jfif && dpi) bytes.set([1, dpi >> 8, dpi & 255, dpi >> 8, dpi & 255], 13);
+  let missing = min - bytes.length;
+  if (missing <= 0) return bytes;
+  const at = jfif ? 4 + (bytes[4] << 8 | bytes[5]) : 2;
+  const parts = [];
+  while (missing > 0) {
+    const length = Math.min(65533, Math.max(1, missing - 4));
+    const comment = new Uint8Array(length + 4).fill(32);
+    comment.set([0xff, 0xfe, (length + 2) >> 8, (length + 2) & 255]);
+    parts.push(comment);
+    missing -= comment.length;
+  }
+  const result = new Uint8Array(bytes.length + parts.reduce((sum, part) => sum + part.length, 0));
+  result.set(bytes.subarray(0, at));
+  let offset = at;
+  for (const part of parts) { result.set(part, offset); offset += part.length; }
+  result.set(bytes.subarray(at), offset);
+  return result;
+}
+
 /** Improve pixels in place. All settings run from 0 to 100 except `light` (-100 to 100). */
 export function enhance({ data, width, height }, { auto, light, colour, sharp }) {
   const count = width * height;

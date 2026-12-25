@@ -18,6 +18,7 @@ const probe = (name) => execFileSync("ffprobe", ["-v", "error", "-show_entries",
   ff("-f", "lavfi", "-i", "testsrc=size=600x900", "-frames:v", "1", file("tall.png"));
   ff("-i", file("big.jpg"), "-vf", "scale=1200:-1,eq=brightness=-0.3:contrast=0.6:saturation=0.6", "-q:v", "2", file("dark.jpg"));
   ff("-f", "lavfi", "-i", "color=red@0.0:size=40x40,format=rgba", "-frames:v", "1", file("clear.png"));
+  ff("-f", "lavfi", "-i", "color=white:size=400x300", "-frames:v", "1", file("blank.png"));
   fs.writeFileSync(file("bad.jpg"), "not an image");
   fs.writeFileSync(file("bad.pdf"), "not a pdf");
 
@@ -101,6 +102,45 @@ const probe = (name) => execFileSync("ffprobe", ["-v", "error", "-show_entries",
     await page.mouse.up();
     assert.equal(await snap(), improved);
     await page.close();
+  });
+  await test("passport photo, sheet and PDF", async () => {
+    const drag = async (p) => {
+      await p.waitForSelector(".crop canvas");
+      const box = await (await p.$(".crop canvas")).boundingBox();
+      await p.fill("[name=zoom]", "2");
+      await p.mouse.move(box.x + 80, box.y + 80); await p.mouse.down(); await p.mouse.move(box.x + 160, box.y + 100); await p.mouse.up();
+    };
+    const { names } = await use("passport-photo", ["big.jpg"]);
+    assert.deepEqual(names, ["files.zip", "big-passport.jpg", "big-passport-sheet.jpg", "big-passport-sheet.pdf"]);
+    assert.equal(probe(names[1]), "mjpeg,413,531");
+    assert.equal(probe(names[2]), "mjpeg,1800,1200");
+    assert.deepEqual(await pdfText(names[3]), ["432x288"]);
+    const bytes = fs.readFileSync(file(names[1]));
+    assert.deepEqual([...bytes.subarray(13, 18)], [1, 1, 44, 1, 44], "must record 300 dpi");
+    await use("passport-photo", ["big.jpg"], drag);
+    assert(!bytes.equals(fs.readFileSync(file(names[1]))), "dragging must change the crop");
+    const form = await use("passport-photo", ["big.jpg"], async (p) => { await p.waitForSelector(".crop canvas"); await pick("size", "form")(p); await pick("range", "20-50")(p); });
+    assert.deepEqual(form.names, ["big-passport.jpg"]);
+    assert.equal(probe(form.names[0]), "mjpeg,200,230");
+    assert(kb(form.names[0]) >= 20 && kb(form.names[0]) <= 50, `${kb(form.names[0])}`);
+  });
+  await test("signature is cleaned and sized", async () => {
+    const page = await context.newPage({});
+    await page.setContent(`<body style="margin:0;width:1000px;height:700px;background:linear-gradient(120deg,#eee,#8a8a88)">
+      <svg width=1000 height=700><path d="M250 400C300 200 380 220 340 420S460 250 480 380s80-120 100-20 90-90 170-60" fill=none stroke="#23356e" stroke-width=9 />
+      <rect x=0 y=640 width=1000 height=60 fill="#3a2a1a" /><circle cx=850 cy=120 r=2 /></svg>`);
+    await page.screenshot({ path: file("sign.png"), clip: { x: 0, y: 0, width: 1000, height: 700 } });
+    await page.close();
+    const { names: [, jpg, png] } = await use("signature", ["sign.png"], (p) => p.waitForSelector(".signature canvas"));
+    assert.equal(probe(jpg), "mjpeg,140,60");
+    assert(kb(jpg) >= 10 && kb(jpg) <= 20, `${kb(jpg)}`);
+    const grey = execFileSync("ffmpeg", ["-v", "error", "-i", file(jpg), "-vf", "format=gray", "-f", "rawvideo", "-"]);
+    assert(grey[0] > 250 && grey[grey.length - 1] > 250 && Math.min(...grey) < 120, "white paper, dark ink");
+    const [, width, height] = probe(png).split(",").map(Number);
+    assert(Math.abs(width - 510) < 30 && height < 260, `table edge and speck must be trimmed: ${width}x${height}`);
+    await use("signature", ["sign.png"], async (p) => { await p.waitForSelector(".signature canvas"); await p.fill("[name=width]", "200"); await p.fill("[name=height]", "80"); });
+    assert.equal(probe(jpg), "mjpeg,200,80");
+    assert.match((await use("signature", ["blank.png"], (p) => p.waitForSelector("#run:visible"))).message, /No signature/);
   });
   await test("photos to PDF, in the chosen order", async () => {
     await use("images-to-pdf", ["big.jpg", "tall.png"], async (p) => { await p.click('[aria-label="Move tall.png up"]'); });

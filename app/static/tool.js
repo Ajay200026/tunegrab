@@ -1,15 +1,16 @@
 import {
-  Friendly, draw, editPdf, enhance, jpgUnder, openImage, parsePages, pdfBlob, pdfLib, pdfPages, size, stem, toBlob,
+  Friendly, MAX_PIXELS, draw, editPdf, enhance, jpgUnder, openImage, parsePages, pdfBlob, pdfLib, pdfPages, size, stem, toBlob,
 } from "/lib.js";
+import { setupPassport } from "/passport.js";
+import { setupSignature } from "/signature.js";
+import { choices, element, perFrame, slider } from "/ui.js";
 
 const $ = (id) => document.getElementById(id);
 const IMAGES = "image/*,.heic,.heif", PDFS = "application/pdf,.pdf";
 const TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
-const choices = (name, legend, options, checked) => `<fieldset><legend>${legend}</legend>${options.map(([value, label]) =>
-  `<label><input type="radio" name="${name}" value="${value}"${value === checked ? " checked" : ""}><span>${label}</span></label>`).join("")}</fieldset>`;
-
-/** Each tool's run() receives (files, options, report) and returns [{ name, blob, note }]. */
+/** Each tool's run() receives (files, options, report) and returns [{ name, blob, note }].
+ *  Tools with a live preview have setup(image, file, page) instead, which returns a function that makes the results. */
 const TOOLS = {
   "compress-photo": {
     title: "Shrink a photo to a set size",
@@ -41,6 +42,16 @@ const TOOLS = {
     title: "Photo enhancer",
     intro: "Brighten, sharpen and bring out the colours. It improves what is in the photo; it can't invent detail that a very blurry photo never had.",
     accept: IMAGES, action: "Save improved photo", setup: setupEnhancer,
+  },
+  "passport-photo": {
+    title: "Passport photo maker",
+    intro: "Crop a photo to the right size and get a sheet ready to print. Use a photo taken straight on, in even light, against a plain light wall.",
+    accept: IMAGES, action: "Make my photos", setup: setupPassport,
+  },
+  "signature": {
+    title: "Signature for forms",
+    intro: "Sign on plain white paper with a dark pen and take a photo. This cleans the background, trims it and makes it the size the form asks for.",
+    accept: IMAGES, action: "Make my signature", setup: setupSignature,
   },
   "images-to-pdf": {
     title: "Photos to PDF", intro: "Put photos of documents, bills or notes into one PDF, in the order you choose.",
@@ -185,12 +196,6 @@ function link(blob) {
   return url;
 }
 
-function element(tag, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), properties);
-  node.append(...children);
-  return node;
-}
-
 const downloadLink = (name, blob, text, id = "") =>
   element("a", { className: "primary", href: link(blob), download: name, textContent: text, id });
 
@@ -225,7 +230,7 @@ function showFiles() {
         onclick() { change(() => files.splice(index, 1)); },
       }));
   }));
-  tool.setup?.(files[0]);
+  if (tool.setup) startPreview(files[0]);
 }
 
 function change(edit) {
@@ -290,58 +295,62 @@ $("options").addEventListener("submit", (event) => {
     return;
   }
   const options = Object.fromEntries(new FormData($("options")));
-  if (!tool.setup) finish(() => tool.run(files, options, report));
+  finish(() => tool.setup ? makeResults() : tool.run(files, options, report));
 });
 
-// --- Photo enhancer: live preview on a small copy, full size when saving ---
+// --- Tools with a live preview ---
 
-let enhancerJob = 0;
-async function setupEnhancer(file) {
-  const job = ++enhancerJob;
+let previews = 0;
+let makeResults;
+async function startPreview(file) {
+  const mine = ++previews;
   $("fields").replaceChildren();
   if (!file) return;
   let image;
   try {
     image = await openImage(file);
   } catch (error) {
-    if (job === enhancerJob) $("message").textContent = error.message;
+    if (mine === previews) $("message").textContent = error.message;
     return;
   }
-  if (job !== enhancerJob) return;
+  if (mine !== previews) return; // another photo was chosen meanwhile
+  makeResults = tool.setup(image, file, {
+    fields: $("fields"),
+    options: () => Object.fromEntries(new FormData($("options"))),
+    onChange(redraw) {
+      const draw = perFrame(redraw);
+      $("fields").oninput = () => { if (links.length) clearResults(); draw(); };
+    },
+  });
+  $("options").hidden = false;
+}
+
+/** Shows a small copy while the sliders move; the full size is only processed when saving. */
+function setupEnhancer(image, file, page) {
   const original = draw(image, Math.min(1, 1000 / Math.max(image.width, image.height)));
   const preview = draw(original);
   preview.setAttribute("role", "img");
   preview.setAttribute("aria-label", "Preview of the improved photo");
   const context = preview.getContext("2d");
-  const slider = (name, label, min, value) => `<label class="slider">${label}<input type="range" name="${name}" min="${min}" max="100" value="${value}"></label>`;
-  $("fields").innerHTML = slider("auto", "Auto fix", 0, 70) + slider("light", "Brightness", -100, 0)
-    + slider("colour", "Colour", 0, 25) + slider("sharp", "Sharpness", 0, 40);
-  const doubled = 4 * image.width * image.height <= 16_000_000;
-  if (doubled) $("fields").insertAdjacentHTML("beforeend", `<label class="check"><input type="checkbox" name="double">Make it twice as big (${image.width * 2} × ${image.height * 2})</label>`);
+  page.fields.innerHTML = slider("auto", "Auto fix", 0, 100, 70) + slider("light", "Brightness", -100, 100, 0)
+    + slider("colour", "Colour", 0, 100, 25) + slider("sharp", "Sharpness", 0, 100, 40);
+  if (4 * image.width * image.height <= MAX_PIXELS) {
+    page.fields.insertAdjacentHTML("beforeend", `<label class="check"><input type="checkbox" name="double">Make it twice as big (${image.width * 2} × ${image.height * 2})</label>`);
+  }
   const hold = element("button", { type: "button", textContent: "Hold to see the original" });
-  $("fields").prepend(element("p", { className: "compare" }, preview, hold));
-  $("options").hidden = false;
+  page.fields.prepend(element("div", { className: "compare" }, preview, hold));
 
-  const settings = () => {
-    const form = new FormData($("options"));
-    return Object.fromEntries(["auto", "light", "colour", "sharp"].map((name) => [name, Number(form.get(name))]));
-  };
   const improve = (canvas) => {
     const target = canvas.getContext("2d");
     const pixels = target.getImageData(0, 0, canvas.width, canvas.height);
-    enhance(pixels, settings());
+    const { auto, light, colour, sharp } = page.options();
+    enhance(pixels, { auto: +auto, light: +light, colour: +colour, sharp: +sharp });
     target.putImageData(pixels, 0, 0);
     return canvas;
   };
   const showOriginal = () => { context.clearRect(0, 0, preview.width, preview.height); context.drawImage(original, 0, 0); };
   const refresh = () => { showOriginal(); improve(preview); };
-  let waiting = false;
-  $("fields").oninput = () => {
-    if (links.length) clearResults();
-    if (waiting) return;
-    waiting = true;
-    requestAnimationFrame(() => { waiting = false; refresh(); });
-  };
+  page.onChange(refresh);
   hold.onpointerdown = (event) => { hold.setPointerCapture(event.pointerId); showOriginal(); };
   hold.onpointerup = hold.onpointercancel = refresh;
   hold.onkeydown = (event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); showOriginal(); } };
@@ -349,10 +358,10 @@ async function setupEnhancer(file) {
   hold.oncontextmenu = (event) => event.preventDefault();
   refresh();
 
-  $("options").onsubmit = () => finish(async () => {
+  return async () => {
     const png = file.type === "image/png"; // keep transparency
-    const canvas = improve(draw(image, $("options").elements.double?.checked ? 2 : 1, png ? undefined : "#fff"));
+    const canvas = improve(draw(image, page.options().double ? 2 : 1, png ? undefined : "#fff"));
     const blob = await toBlob(canvas, png ? "image/png" : "image/jpeg", 0.93);
     return [{ name: `${stem(file.name)}-improved.${png ? "png" : "jpg"}`, blob, note: `${canvas.width} × ${canvas.height} pixels` }];
-  });
+  };
 }

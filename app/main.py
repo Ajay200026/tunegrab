@@ -174,8 +174,8 @@ async def tool_page():
 
 
 # These tools run entirely in the browser: see static/tool.js.
-for tool in ("compress-photo", "convert-image", "photo-enhancer", "images-to-pdf",
-             "pdf-to-images", "merge-pdf", "split-pdf", "compress-pdf"):
+for tool in ("compress-photo", "convert-image", "photo-enhancer", "passport-photo", "signature",
+             "images-to-pdf", "pdf-to-images", "merge-pdf", "split-pdf", "compress-pdf"):
     app.get(f"/{tool}")(tool_page)
 
 app.mount("/", StaticFiles(directory=STATIC, html=True))

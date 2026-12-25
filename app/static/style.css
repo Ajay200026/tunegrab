@@ -88,11 +88,11 @@ h1.small { font-size: clamp(2rem, 6vw, 3rem); margin-bottom: .8rem; }
 .row p { flex-basis: 100%; margin: 0; color: var(--soft); }
 #progress:empty { display: none; }
 .out { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; padding: 1rem; background: var(--panel); border-radius: 14px; margin-bottom: .7rem; }
-.out img { width: 4.5rem; height: 4.5rem; object-fit: contain; background: var(--bg); border-radius: 7px; }
+.out img { width: 4.5rem; height: 4.5rem; object-fit: contain; background: #fff; border-radius: 7px; }
 .out div { flex: 1 1 12rem; min-width: 0; }
 .out b { display: block; overflow-wrap: anywhere; }
 .out small { white-space: normal; }
-.compare { position: relative; margin-bottom: 1.2rem; }
+.compare { position: relative; }
 .compare canvas { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 9px; }
 .compare button { display: block; margin: .7rem auto 0; padding: .7rem 1.2rem; background: none; color: inherit; border: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; }
 .slider { flex: 1 1 13rem; font-weight: 600; }
@@ -103,3 +103,14 @@ h1.small { font-size: clamp(2rem, 6vw, 3rem); margin-bottom: .8rem; }
   #run, .out .primary, #zip { width: 100%; }
   .files small { display: none; }
 }
+.compare { flex: 1 1 100%; }
+.compare p { margin: .6rem 0; text-align: center; }
+.compare p:empty { display: none; }
+.crop canvas { max-height: 26rem; touch-action: none; cursor: grab; }
+.crop canvas:active { cursor: grabbing; }
+.crop canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.crop .slider { display: block; max-width: 26rem; margin: 0 auto; }
+.signature { padding: 1rem; background: #fff; border-radius: 14px; }
+.signature canvas { max-height: 14rem; border-radius: 0; }
+.signature p { color: #a62315; }
+.row label.short input { width: 8rem; }

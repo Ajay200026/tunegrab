@@ -3,10 +3,10 @@
 Everyday file tools on one site:
 
 - **Video and music:** save a public YouTube or Instagram video as MP3 or MP4.
-- **Photos:** shrink to a set size in KB, enhance, convert between JPG, PNG and WebP.
+- **Photos:** shrink to a set size in KB, enhance, convert between JPG, PNG and WebP, make passport photos and print sheets, clean up signatures for forms.
 - **PDF:** photos to PDF, PDF to JPG, merge, split, shrink.
 
-The photo and PDF tools run entirely in the browser (`app/static/tool.js` and `lib.js`), so files are never uploaded. Only the video tool uses the server.
+The photo and PDF tools run entirely in the browser (`app/static/tool.js` and the modules it imports), so files are never uploaded. Only the video tool uses the server.
 
 ## How the video tool works
 
