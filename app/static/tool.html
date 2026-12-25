@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TuneGrab</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c36'/><path d='M12 23V9l11-2v13' fill='none' stroke='%23ffc845' stroke-width='3'/><circle cx='9.500' cy='23' r='3.500' fill='%23ffc845'/><circle cx='20.500' cy='20' r='3.500' fill='%23ffc845'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <p class="brand"><a href="/">TuneGrab</a></p>
+  <h1 id="name" class="small"></h1>
+  <p id="intro" class="intro"></p>
+
+  <label id="drop" class="drop">
+    <input id="files" type="file">
+    <b id="choose"></b>
+    <span>or drop here</span>
+  </label>
+  <p class="note">Your files stay on this device. Nothing is uploaded.</p>
+  <ol id="list" class="files" hidden></ol>
+
+  <form id="options" hidden>
+    <div id="fields" class="row start"></div>
+    <button class="primary" id="run"></button>
+  </form>
+  <p id="message" role="alert"></p>
+  <p id="progress" role="status"></p>
+
+  <section id="results" hidden aria-label="Finished files"></section>
+</main>
+<script src="/tool.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+Third-party libraries, copied unmodified (source map comments removed) from npm:
+
+- `pdfjs/`: pdfjs-dist 6.5.438 (Apache-2.0), legacy build
+- `pdf-lib.js`: pdf-lib 1.17.1 (MIT)
+- `fflate.js`: fflate 0.8.4 (MIT)

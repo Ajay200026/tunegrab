@@ -1,8 +1,14 @@
 # TuneGrab
 
-Paste a public YouTube or Instagram video link, preview it, and download it as MP3 audio or MP4 video.
+Everyday file tools on one site:
 
-## How it works
+- **Video and music:** save a public YouTube or Instagram video as MP3 or MP4.
+- **Photos:** shrink to a set size in KB, enhance, convert between JPG, PNG and WebP.
+- **PDF:** photos to PDF, PDF to JPG, merge, split, shrink.
+
+The photo and PDF tools run entirely in the browser (`app/static/tool.js` and `lib.js`), so files are never uploaded. Only the video tool uses the server.
+
+## How the video tool works
 
 1. The browser sends the link to `POST /api/convert`.
 2. `app/links.py` accepts only YouTube and Instagram video links and rebuilds a clean URL from the video ID.
@@ -25,7 +31,7 @@ Or with Docker, which includes everything:
     docker build -t tunegrab .
     docker run -p 8000:8000 tunegrab
 
-Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`
+Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`. The photo and PDF tools have browser tests in `tests/browser.cjs` (needs Playwright).
 
 ## Hosting
 
@@ -44,7 +50,7 @@ Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pyt
 | `WORKERS` | 2 | MP3 conversions at once per instance (videos run one at a time) |
 | `MAX_WAITING` | 20 | Queue length per instance |
 | `RATE_LIMIT_PER_HOUR` | 30 | Conversions per visitor |
-| `SITE_PASSWORD` | none | If set, visitors must enter this password |
+| `SITE_PASSWORD` | none | If set, visitors must enter this password to use the video tool |
 | `COOKIES_FILE` | none | Optional cookies.txt of an account you own. Don't use it on a public site: visitors could convert anything that account can see, and the account may be banned. |
 
 ## Legal

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from yt_dlp.utils import sanitize_filename
@@ -163,5 +163,19 @@ async def convert(body: ConvertRequest, request: Request):
 async def health():
     return {"ok": True}
 
+
+@app.get("/video")
+async def video_page():
+    return FileResponse(STATIC / "video.html")
+
+
+async def tool_page():
+    return FileResponse(STATIC / "tool.html")
+
+
+# These tools run entirely in the browser: see static/tool.js.
+for tool in ("compress-photo", "convert-image", "photo-enhancer", "images-to-pdf",
+             "pdf-to-images", "merge-pdf", "split-pdf", "compress-pdf"):
+    app.get(f"/{tool}")(tool_page)
 
 app.mount("/", StaticFiles(directory=STATIC, html=True))
